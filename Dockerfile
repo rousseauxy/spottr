@@ -29,7 +29,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     ./cmd/spottr
 
 # ── Runtime stage ────────────────────────────────────────────────────────────
-FROM alpine:3.24
+FROM alpine:3.25
 
 # apk upgrade: the base image can lag behind a fixed package (zlib, OpenSSL).
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata wget
