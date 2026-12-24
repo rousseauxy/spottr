@@ -66,6 +66,18 @@ type NZBList struct {
 	Segments []string `xml:"Segment"`
 }
 
+// JoinNZBSegments packs the message-ids of an NZB's articles into the single value kept in
+// Spot.NzbID, in posting order. A large NZB is split over several articles. The separator is a
+// space, which can never be part of a message-id.
+func JoinNZBSegments(segments []string) string {
+	return strings.Join(strings.Fields(strings.Join(segments, " ")), " ")
+}
+
+// SplitNZBSegments returns the message-ids packed into a Spot.NzbID by JoinNZBSegments.
+func SplitNZBSegments(nzbID string) []string {
+	return strings.Fields(nzbID)
+}
+
 // ParseFromOverview creates a partial Spot from NNTP OVER data (fast path, no
 // body fetch required). Returns an error if the From header doesn't look like
 // Spotnet.
@@ -348,7 +360,7 @@ func EnrichFromXML(spot *db.Spot, rawXML string) error {
 		spot.ImageURL = s.Posting.Image.URL
 	}
 	if len(s.Posting.NZB.Segments) > 0 {
-		spot.NzbID = s.Posting.NZB.Segments[0]
+		spot.NzbID = JoinNZBSegments(s.Posting.NZB.Segments)
 	}
 	if s.Posting.Size != "" && spot.Size == 0 {
 		spot.Size, _ = strconv.ParseInt(s.Posting.Size, 10, 64)
@@ -383,7 +395,7 @@ func EnrichFromBody(spot *db.Spot, body []byte) error {
 			spot.ImageURL = s.Posting.Image.URL
 		}
 		if len(s.Posting.NZB.Segments) > 0 {
-			spot.NzbID = s.Posting.NZB.Segments[0]
+			spot.NzbID = JoinNZBSegments(s.Posting.NZB.Segments)
 		}
 		if s.Posting.Size != "" && spot.Size == 0 {
 			spot.Size, _ = strconv.ParseInt(s.Posting.Size, 10, 64)
@@ -438,7 +450,8 @@ func DecodeNZBBody(body []byte) ([]byte, error) {
 	return DecodeNZBBodyLimit(body, DefaultMaxNZBBytes)
 }
 
-// DecodeNZBBodyLimit decodes a Spotnet NZB article body.
+// DecodeNZBBodyLimit decodes a Spotnet NZB article body. For an NZB split over several articles,
+// body is all their bodies joined: the articles are slices of one deflate stream.
 // The encoding scheme (same as Spotweb's unspecialZipStr + gzinflate):
 //  1. Un-escape: =C→\n, =B→\r, =A→\0, =D→=
 //  2. raw deflate-inflate the result

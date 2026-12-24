@@ -481,7 +481,10 @@ func (h *Handler) resolveNZB(ctx context.Context, id int64) (*db.Spot, []byte, e
 		return spot, cached, nil
 	}
 	metricNZBFetches.Add(1)
-	nzbData, fetchErr := h.fetchNZBSegment(ctx, spot.NzbID)
+	nzbData, fetchErr := h.fetchNZB(ctx, spot.NzbID)
+	if fetchErr != nil && h.refreshNZBSegments(ctx, spot) {
+		nzbData, fetchErr = h.fetchNZB(ctx, spot.NzbID)
+	}
 	if fetchErr != nil {
 		metricNZBFailures.Add(1)
 		h.log.Warn("nzb fetch failed", "spot_id", id, "err", fetchErr)
@@ -491,6 +494,21 @@ func (h *Handler) resolveNZB(ctx context.Context, id int64) (*db.Spot, []byte, e
 	}
 	_ = h.db.CacheNZB(ctx, spot.NzbID, nzbData)
 	return spot, nzbData, nil
+}
+
+// refreshNZBSegments re-reads the segment list of a spot whose NZB failed with a single stored
+// segment, and reports whether it changed. Up to 0.7.4 only the first segment was stored, so an
+// NZB split over several articles arrived cut off; this repairs those rows when they are used.
+func (h *Handler) refreshNZBSegments(ctx context.Context, spot *db.Spot) bool {
+	stored := spot.NzbID
+	if len(spotnet.SplitNZBSegments(stored)) > 1 {
+		return false
+	}
+	if err := h.enrichSpot(ctx, spot); err != nil || spot.NzbID == stored {
+		return false
+	}
+	_ = h.db.UpdateSpotEnrichment(ctx, spot)
+	return true
 }
 
 // writeNZBError maps a resolveNZB failure onto the response.
@@ -564,21 +582,38 @@ func (h *Handler) enrichSpot(ctx context.Context, spot *db.Spot) error {
 	return spotnet.EnrichFromBody(spot, body)
 }
 
-// fetchNZBSegment fetches and decodes the NZB article from NNTP by message-id.
-// Spotnet NZB articles are encoded with a custom escape scheme then deflated.
-func (h *Handler) fetchNZBSegment(ctx context.Context, nzbID string) ([]byte, error) {
+// maxNZBSegments bounds how many articles one NZB may span, for the same reason as
+// maxImageSegments: the list is written by the poster.
+const maxNZBSegments = 64
+
+// fetchNZB fetches the article(s) of an NZB from NNTP and decodes them. nzbID is a Spot.NzbID.
+// Spotnet deflates the NZB, escapes it, and splits the result over as many articles as it needs,
+// so the bodies are joined before decoding.
+func (h *Handler) fetchNZB(ctx context.Context, nzbID string) ([]byte, error) {
+	segments := spotnet.SplitNZBSegments(nzbID)
+	if len(segments) > maxNZBSegments {
+		return nil, fmt.Errorf("nzb has too many segments (%d)", len(segments))
+	}
+
 	conn, err := h.leaseNNTP(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Release()
 
-	body, err := conn.BinaryBody(nzbID)
-	if err != nil {
-		conn.MarkBroken()
-		return nil, fmt.Errorf("nntp nzb body: %w", err)
+	var all []byte
+	for _, seg := range segments {
+		body, err := conn.BinaryBody(seg)
+		if err != nil {
+			conn.MarkBroken()
+			return nil, fmt.Errorf("nntp nzb body: %w", err)
+		}
+		if int64(len(all))+int64(len(body)) > h.cfg.MaxArticleBytes {
+			return nil, nntp.ErrArticleTooLarge
+		}
+		all = append(all, body...)
 	}
-	return spotnet.DecodeNZBBodyLimit(body, h.cfg.MaxNZBBytes)
+	return spotnet.DecodeNZBBodyLimit(all, h.cfg.MaxNZBBytes)
 }
 
 // getImage serves the spot's image. For NNTP images it fetches the segment(s),
