@@ -42,7 +42,7 @@ type Spot struct {
 	Poster      string
 	PostedAt    time.Time
 	Tag         string
-	NzbID       string
+	NzbID       string // message-ids of the NZB articles, space-separated
 	Category    int
 	SubCatA     string
 	SubCatB     string

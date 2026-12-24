@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS spots (
     poster      TEXT    NOT NULL,
     posted_at   INTEGER NOT NULL,                 -- Unix timestamp
     tag         TEXT    NOT NULL DEFAULT '',
-    nzb_id      TEXT    NOT NULL DEFAULT '',      -- Message-ID of the NZB article
+    nzb_id      TEXT    NOT NULL DEFAULT '',      -- Message-IDs of the NZB articles, space-separated
     category    INTEGER NOT NULL DEFAULT 0,       -- Main category (0=image,1=audio,2=game,3=app)
     sub_cat_a   TEXT    NOT NULL DEFAULT '',       -- Subcategory list A (pipe-separated, e.g. "a2|a5|")
     sub_cat_b   TEXT    NOT NULL DEFAULT '',       -- Subcategory list B
