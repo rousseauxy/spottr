@@ -65,6 +65,12 @@ type Config struct {
 	SABAPIKey string
 	SABTLS    bool
 
+	// Radarr and Sonarr (optional): marks spots that are probably already in the library
+	RadarrURL    string
+	RadarrAPIKey string
+	SonarrURL    string
+	SonarrAPIKey string
+
 	// Auth
 	AuthMode        string // AUTH_MODE — password | proxy | open
 	AppPassword     string // APP_PASSWORD — required when AuthMode == password
@@ -122,6 +128,11 @@ func Load() (*Config, error) {
 		SABPort:   envInt("SAB_PORT", 8080),
 		SABAPIKey: envOr("SAB_API_KEY", ""),
 		SABTLS:    envBool("SAB_TLS", false),
+
+		RadarrURL:    envOr("RADARR_URL", ""),
+		RadarrAPIKey: envOr("RADARR_API_KEY", ""),
+		SonarrURL:    envOr("SONARR_URL", ""),
+		SonarrAPIKey: envOr("SONARR_API_KEY", ""),
 
 		AuthMode:        strings.ToLower(envOr("AUTH_MODE", AuthModePassword)),
 		AppPassword:     envOr("APP_PASSWORD", ""),

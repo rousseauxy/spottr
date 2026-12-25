@@ -24,6 +24,7 @@ import (
 	"github.com/spottr/spottr/internal/auth"
 	"github.com/spottr/spottr/internal/config"
 	"github.com/spottr/spottr/internal/db"
+	"github.com/spottr/spottr/internal/library"
 	"github.com/spottr/spottr/internal/nntp"
 	"github.com/spottr/spottr/internal/sabnzbd"
 	"github.com/spottr/spottr/internal/spotnet"
@@ -50,6 +51,9 @@ type Handler struct {
 
 	limiter *rateLimiter
 
+	library   *library.Library // nil without Radarr and Sonarr
+	downloads downloadTracker
+
 	// csp is derived from the built frontend at construction time.
 	csp string
 }
@@ -69,6 +73,7 @@ func NewHandler(cfg *config.Config, database *db.DB, sab *sabnzbd.Client, webFS 
 		pool:     pool,
 		log:      log,
 		apiKey:   apiKey,
+		library:  library.New(cfg.RadarrURL, cfg.RadarrAPIKey, cfg.SonarrURL, cfg.SonarrAPIKey, log),
 		limiter:  newRateLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst),
 		csp:      policy,
 	}
@@ -125,6 +130,7 @@ func (h *Handler) Router() http.Handler {
 			r.Use(h.requireAuth)
 			r.Post("/spots/{id}/send-to-sab", h.sendToSAB)
 			r.Get("/queue", h.sabQueue)
+			r.Get("/downloads", h.listDownloads)
 			r.Get("/sab/categories", h.sabCategories)
 			r.Get("/metrics", h.metricsHandler)
 		})
@@ -408,6 +414,8 @@ func (h *Handler) listSpots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.mark(r, spots)
+
 	resp := map[string]any{
 		"spots":  spots,
 		"total":  total,
@@ -444,6 +452,9 @@ func (h *Handler) getSpot(w http.ResponseWriter, r *http.Request) {
 			_ = h.db.UpdateSpotEnrichment(r.Context(), spot)
 		}
 	}
+	marked := []db.Spot{*spot}
+	h.mark(r, marked)
+	spot = &marked[0]
 	// PasswordHint: a password the poster wrote in the description, as a suggestion for the
 	// send-to-SABnzbd dialog; "" when the description gives none.
 	jsonOK(w, struct {
@@ -775,6 +786,11 @@ func (h *Handler) sendToSAB(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		jsonError(w, fmt.Sprintf("SABnzbd error: %s", err), http.StatusBadGateway)
 		return
+	}
+	for _, nzo := range ids {
+		if err := h.db.AddDownload(r.Context(), nzo, spot.MessageID, db.DownloadSent, false); err != nil {
+			h.log.Warn("sent spot not recorded", "spot", id, "err", err)
+		}
 	}
 	jsonOK(w, map[string]any{"nzo_ids": ids})
 }

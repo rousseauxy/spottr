@@ -25,21 +25,34 @@ type QueueItem struct {
 	ID       string  `json:"nzo_id"`
 	Filename string  `json:"filename"`
 	Status   string  `json:"status"`
-	SizeMB   float64 `json:"mb"`
-	LeftMB   float64 `json:"mbleft"`
-	Percent  string  `json:"percentage"`
+	SizeMB   float64 `json:"mb,string"` // SABnzbd sends numbers as text
+	LeftMB   float64 `json:"mbleft,string"`
+	Percent  int     `json:"percentage,string"`
+	TimeLeft string  `json:"timeleft"`
 	Category string  `json:"cat"`
+}
+
+// HistoryItem represents one item in the SABnzbd history: finished, failed, or being unpacked.
+type HistoryItem struct {
+	ID          string `json:"nzo_id"`
+	Name        string `json:"name"`
+	Status      string `json:"status"` // Completed, Failed, or a post-processing step
+	FailMessage string `json:"fail_message"`
+	Bytes       int64  `json:"bytes"`
+	Completed   int64  `json:"completed"`
+	Category    string `json:"category"`
 }
 
 // QueueResponse is the response from the queue API call.
 type QueueResponse struct {
 	Queue struct {
-		Status    string      `json:"status"`
-		SpeedKB   string      `json:"kbpersec"`
-		SizeMB    string      `json:"mb"`
-		LeftMB    string      `json:"mbleft"`
-		Items     []QueueItem `json:"slots"`
-		PageItems int         `json:"noofslots"`
+		Status  string      `json:"status"`
+		Paused  bool        `json:"paused"`
+		SpeedKB string      `json:"kbpersec"`
+		SizeMB  string      `json:"mb"`
+		LeftMB  string      `json:"mbleft"`
+		Items   []QueueItem `json:"slots"`
+		Total   int         `json:"noofslots"`
 	} `json:"queue"`
 }
 
@@ -179,6 +192,35 @@ func (c *Client) GetQueue(start, limit int) (*QueueResponse, error) {
 		return nil, fmt.Errorf("decode queue: %w", err)
 	}
 	return &result, nil
+}
+
+// History returns the newest items of the history. archived selects the items SABnzbd has moved to
+// its archive, which the normal history leaves out.
+func (c *Client) History(limit int, archived bool) ([]HistoryItem, error) {
+	params := c.baseParams()
+	params.Set("mode", "history")
+	params.Set("limit", fmt.Sprintf("%d", limit))
+	if archived {
+		params.Set("archive", "1")
+	}
+	resp, err := c.get(params)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	var result struct {
+		History *struct {
+			Items []HistoryItem `json:"slots"`
+		} `json:"history"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("decode history: %w", err)
+	}
+	if result.History == nil {
+		return nil, fmt.Errorf("sabnzbd history: status %d without a history", resp.StatusCode)
+	}
+	return result.History.Items, nil
 }
 
 func (c *Client) baseParams() url.Values {

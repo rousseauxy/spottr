@@ -62,8 +62,19 @@ export async function getSabCategories() {
   return (await res.json()).categories ?? [];
 }
 
-export async function getQueue() {
+/** How many jobs SABnzbd's queue holds. */
+export async function getQueueCount() {
   const res = await fetch('/v1/queue');
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).queue?.noofslots ?? 0;
+}
+
+/** SABnzbd's queue and newest history, each with its spot where that is known. */
+export async function getDownloads() {
+  const res = await fetch('/v1/downloads');
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error ?? `HTTP ${res.status}`);
+  }
   return res.json();
 }

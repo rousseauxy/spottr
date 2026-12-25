@@ -79,6 +79,16 @@ article seen, so anything older than the initial window is unreachable without
 `BACKFILL`. The backfill worker checkpoints after every chunk (resumes across
 restarts) and paces itself, since it shares the NNTP pool with live traffic.
 
+### Radarr and Sonarr (optional)
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `RADARR_URL`, `RADARR_API_KEY` | no | — | Marks films Radarr has a file for as "Probably have" |
+| `SONARR_URL`, `SONARR_API_KEY` | no | — | The same for episodes and seasons in Sonarr |
+
+A film counts when the spot starts with its title (or an alternative one Radarr knows) and the right year follows. An
+episode or season counts when every episode the spot names is there. The libraries are read every 15 minutes.
+
 ### Authentication
 
 | Variable | Required | Default | Description |
