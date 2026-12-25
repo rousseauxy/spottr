@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 	"path"
@@ -145,6 +146,8 @@ func (h *Handler) Router() http.Handler {
 // WITH an extension (/favicon.svg, /x.js) is a 404: answering it with index.html and a 200 let
 // Cloudflare cache the app page under an image's URL for four hours, since it caches by extension.
 func spaHandler(webFS fs.FS) http.HandlerFunc {
+	// Go does not know this type and the runtime image has no mime.types, so it would be text/plain.
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	fileServer := http.FileServer(http.FS(webFS))
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/")
