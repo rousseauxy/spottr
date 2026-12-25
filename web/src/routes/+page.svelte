@@ -1,15 +1,23 @@
+<script module>
+  // The last list, so that "back" from a spot shows it at once, at the same place.
+  let kept = null;
+</script>
+
 <script>
   import { onMount, tick } from 'svelte';
-  import { afterNavigate } from '$app/navigation';
+  import { afterNavigate, beforeNavigate } from '$app/navigation';
+  import SpotMarks from '#lib/SpotMarks.svelte';
   import SendToSabDialog from '#lib/SendToSabDialog.svelte';
   import { getSpots } from '#lib/api.js';
   import { loadConfig } from '#lib/config.js';
   import { formatSize, formatDate, spotCat, getFormatEmoji, FILTERS, subCatItems, badgeHref } from '#lib/format.js';
 
   // ── State ──────────────────────────────────────────────────────────────────
-  let spots = $state([]);
-  let total = $state(0);
-  let loading = $state(true);
+  // Filled before the first render: SvelteKit restores the place in the list right after it.
+  const again = kept?.search === window.location.search ? kept : null;
+  let spots = $state(again?.spots ?? []);
+  let total = $state(again?.total ?? 0);
+  let loading = $state(!again);
   let error = $state('');
 
   let query = $state('');
@@ -51,6 +59,11 @@
 
   // Read the filters from the URL on the first load AND after every navigation: a link from a
   // row on this page (a poster, a badge) lands on this same page, which is not mounted again.
+  beforeNavigate(() => {
+    if (!loading && !error) kept = { search: window.location.search, spots, total };
+  });
+
+  let first = !!again;
   afterNavigate(async () => {
     const params = new URLSearchParams(window.location.search);
     query = params.get('q') ?? '';
@@ -61,15 +74,19 @@
     poster = params.get('poster') ?? '';
     tag = params.get('tag') ?? '';
     sub = params.get('sub') ?? '';
-    await load();
+    // A list that is already there is refreshed quietly: a spot may have been sent since.
+    await load(!loading && !error && first);
+    first = false;
     // On a phone the filter row scrolls sideways; a link can land on a tab that is off screen.
     await tick();
-    document.querySelector('[data-active-filter]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    // Only sideways: scrollIntoView would also move the page up, away from the place "back" returns to.
+    const pill = document.querySelector('[data-active-filter]');
+    if (pill) pill.parentElement.scrollLeft = pill.offsetLeft - (pill.parentElement.clientWidth - pill.offsetWidth) / 2;
   });
 
   // ── Loader ─────────────────────────────────────────────────────────────────
-  async function load() {
-    loading = true;
+  async function load(quiet = false) {
+    if (!quiet) loading = true;
     error = '';
     try {
       const res = await getSpots({
@@ -85,7 +102,7 @@
       spots = res.spots ?? [];
       total = res.total ?? 0;
     } catch (e) {
-      error = e.message;
+      if (!quiet) error = e.message;
     } finally {
       loading = false;
     }
@@ -150,6 +167,8 @@
   }
   function sent(spot) {
     sending[spot.ID] = 'ok';
+    const row = spots.find((s) => s.ID === spot.ID);
+    if (row && row.Download !== 'done') row.Download = 'sent';
     setTimeout(() => { delete sending[spot.ID]; sending = { ...sending }; }, 2000);
   }
 </script>
@@ -248,6 +267,7 @@
               {spot.Title || '(no title)'}
             </a>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
+              <SpotMarks {spot} />
               {#if spot.Poster}
                 <a href="/?poster={encodeURIComponent(spot.Poster)}" class="text-xs text-slate-500 hover:text-slate-300 hover:underline">{spot.Poster}</a>
               {/if}

@@ -55,6 +55,9 @@ type Spot struct {
 	IsAdult     bool
 	SpotterID   string
 	Kind        int // KindMovie, KindSeries, ... for Image spots; KindNone otherwise
+	// Filled in by the API for a signed-in user; not columns of the spot.
+	Download  string `json:",omitempty"` // DownloadSent, DownloadDone or DownloadFailed
+	InLibrary string `json:",omitempty"` // what Radarr or Sonarr probably already has
 	// The following are parsed from the From header and are NOT persisted.
 	// They exist only while classifying a freshly retrieved article.
 	KeyID         int    `json:"-"` // Spotnet signing-key id

@@ -1,7 +1,9 @@
 <script>
   import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import { afterNavigate } from '$app/navigation';
   import { getSpot } from '#lib/api.js';
+  import SpotMarks from '#lib/SpotMarks.svelte';
   import SendToSabDialog from '#lib/SendToSabDialog.svelte';
   import { loadConfig } from '#lib/config.js';
   import { formatSize, formatDate, spotCat, getFormatEmoji, parseSubCatSections, renderBBCode, filterHref, badgeHref } from '#lib/format.js';
@@ -26,6 +28,15 @@
     }
   });
 
+  // Back to the list as it was: the search, the page and the place in it.
+  let fromApp = $state(false);
+  afterNavigate(({ from }) => (fromApp = !!from));
+  function back(e) {
+    if (!fromApp || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    history.back();
+  }
+
   // The dialog sends; this page only shows that it was sent.
   let sabDialog = $state(false);
   function handleSendToSAB() {
@@ -39,7 +50,7 @@
 
 <div class="max-w-3xl mx-auto px-4 py-6">
   <!-- Back -->
-  <a href="/" class="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-300 transition-colors mb-5">
+  <a href="/" onclick={back} class="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-300 transition-colors mb-5">
     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
     </svg>
@@ -71,6 +82,7 @@
           <div class="flex flex-wrap items-center gap-x-3 mt-1 text-sm text-slate-500">
             <a href={filterHref(spot)} class="{cat.color} font-medium hover:underline" title="All {cat.label.toLowerCase()} spots">{cat.label}</a>
             {#if spot.Poster}<span>by <a href="/?poster={encodeURIComponent(spot.Poster)}" class="hover:text-slate-300 hover:underline" title="Everything posted by {spot.Poster}">{spot.Poster}</a></span>{/if}
+            <SpotMarks {spot} />
             {#if spot.Tag}<a href="/?tag={encodeURIComponent(spot.Tag)}" class="italic hover:text-slate-300 hover:underline" title="Every spot tagged {spot.Tag}">{spot.Tag}</a>{/if}
           </div>
         </div>
@@ -158,7 +170,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                 d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
             </svg>
-            Send to SABnzbd
+            {spot.Download === 'done' || spot.Download === 'sent' ? 'Send again' : 'Send to SABnzbd'}
           {/if}
         </button>
         {/if}
@@ -181,5 +193,5 @@
 </div>
 
 {#if sabDialog && spot}
-  <SendToSabDialog {spot} onclose={() => (sabDialog = false)} onsent={() => (sabState = 'ok')} />
+  <SendToSabDialog {spot} onclose={() => (sabDialog = false)} onsent={() => { sabState = 'ok'; if (spot.Download !== 'done') spot.Download = 'sent'; }} />
 {/if}

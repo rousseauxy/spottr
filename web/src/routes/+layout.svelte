@@ -3,7 +3,8 @@
   import { onMount } from 'svelte';
   import { writable } from 'svelte/store';
   import { loadConfig, getConfig, login, logout } from '#lib/config.js';
-  import { getQueue } from '#lib/api.js';
+  import { page } from '$app/state';
+  import { getQueueCount } from '#lib/api.js';
   /**
    * @typedef {Object} Props
    * @property {import('svelte').Snippet} [children]
@@ -27,17 +28,19 @@
   onMount(async () => {
     cfg = await loadConfig();
     authStore.set({ auth_required: cfg.auth_required, authenticated: cfg.authenticated });
-    if (cfg.auth_required && cfg.authenticated) {
-      refreshQueue();
-      const t = setInterval(refreshQueue, 30_000);
-      return () => clearInterval(t);
-    }
+  });
+
+  // Also behind a login proxy, where the app itself requires no sign-in.
+  $effect(() => {
+    if (!cfg.authenticated) return;
+    refreshQueue();
+    const t = setInterval(refreshQueue, 30_000);
+    return () => clearInterval(t);
   });
 
   async function refreshQueue() {
     try {
-      const q = await getQueue();
-      queueCount = q?.slots?.length ?? 0;
+      queueCount = await getQueueCount();
     } catch { queueCount = 0; }
   }
 
@@ -50,9 +53,6 @@
       authStore.set({ auth_required: cfg.auth_required, authenticated: cfg.authenticated });
       showLogin = false;
       loginPassword = '';
-      refreshQueue();
-      const t = setInterval(refreshQueue, 30_000);
-      return () => clearInterval(t);
     } catch (e) {
       loginError = e.message;
     } finally {
@@ -84,14 +84,18 @@
 
       <div class="flex-1"></div>
 
-      <!-- SAB queue indicator (authenticated only) -->
-      {#if cfg.authenticated && queueCount > 0}
-        <a href="/queue" class="flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 transition-colors">
+      <!-- Downloads, with the length of SABnzbd's queue (authenticated only) -->
+      {#if cfg.authenticated}
+        <a href="/downloads" aria-current={page.url.pathname === '/downloads' ? 'page' : undefined}
+           class="flex items-center gap-1.5 text-sm text-slate-400 hover:text-slate-200 aria-[current=page]:text-orange-400 transition-colors">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
               d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
           </svg>
-          <span class="bg-orange-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">{queueCount}</span>
+          Downloads
+          {#if queueCount > 0}
+            <span class="bg-orange-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">{queueCount}</span>
+          {/if}
         </a>
       {/if}
 

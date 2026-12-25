@@ -119,6 +119,7 @@ func main() {
 	go (&syncer.DisposeSweep{Engine: syncEngine}).Start(ctx)
 	go syncer.NewMaintainer(cfg, database, log).Start(ctx)
 	go pool.RunReaper(ctx)
+	handler.StartBackground(ctx)
 
 	// Start HTTP server
 	go func() {

@@ -110,6 +110,17 @@ CREATE TABLE IF NOT EXISTS sync_state (
     backfill_article_num INTEGER NOT NULL DEFAULT 0
 );
 
+-- What was sent to SABnzbd, and what became of it. Keyed on the spot's message_id, not its id: a
+-- spot that is fetched again gets a new id.
+CREATE TABLE IF NOT EXISTS downloads (
+    nzo_id      TEXT    PRIMARY KEY,              -- SABnzbd's id of the job
+    message_id  TEXT    NOT NULL,
+    state       TEXT    NOT NULL,                 -- 'sent' | 'done' | 'failed' | 'gone'
+    by_name     INTEGER NOT NULL DEFAULT 0,       -- 1 = not sent from here, matched by its name
+    created_at  INTEGER NOT NULL DEFAULT (unixepoch())
+);
+CREATE INDEX IF NOT EXISTS idx_downloads_message_id ON downloads(message_id);
+
 -- Persistent application settings. Owns the newznab API key so it survives
 -- both process restarts and container recreation.
 CREATE TABLE IF NOT EXISTS app_settings (
