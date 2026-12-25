@@ -10,8 +10,9 @@ import (
 
 func TestSPAHandler(t *testing.T) {
 	fsys := fstest.MapFS{
-		"index.html":  &fstest.MapFile{Data: []byte("<!doctype html><title>app</title>")},
-		"favicon.svg": &fstest.MapFile{Data: []byte("<svg/>")},
+		"index.html":           &fstest.MapFile{Data: []byte("<!doctype html><title>app</title>")},
+		"favicon.svg":          &fstest.MapFile{Data: []byte("<svg/>")},
+		"manifest.webmanifest": &fstest.MapFile{Data: []byte("{}")},
 	}
 	h := spaHandler(fsys)
 
@@ -20,6 +21,7 @@ func TestSPAHandler(t *testing.T) {
 		wantStatus     int
 	}{
 		{"/favicon.svg", "image/svg+xml", http.StatusOK},
+		{"/manifest.webmanifest", "application/manifest+json", http.StatusOK},
 		{"/spots/123", "text/html", http.StatusOK},
 		{"/", "text/html", http.StatusOK},
 		// A missing file must not come back as the app page: Cloudflare caches it by extension.
